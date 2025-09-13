@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Armughan's Quiz</title>
+  <style>
+    :root{
+      --bg:#fff0f6;
+      --card:#ffe6f3;
+      --accent:#ff6fa7;
+      --accent-2:#ff9ccf;
+      --text:#3b2a2a;
+      --muted:#7a5a5a;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#fff);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center}
+    .app{width:960px;max-width:95%;padding:22px}
+    .card{background:var(--card);border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,0.06)}
+    header{display:flex;align-items:center;gap:14px}
+    .logo{width:86px;height:86px;border-radius:16px;background:linear-gradient(180deg,#fff,#ffdff0);display:flex;align-items:center;justify-content:center}
+    .logo svg{width:64px;height:64px}
+    h1{margin:0;font-size:26px}
+    p.lead{margin:6px 0 0;color:var(--muted)}
+
+    .center{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+    .btn{background:var(--accent);color:#fff;padding:10px 14px;border-radius:10px;border:0;cursor:pointer;font-weight:600}
+    .btn.ghost{background:transparent;border:2px solid var(--accent);color:var(--accent)}
+    .btn[disabled]{opacity:0.55;cursor:not-allowed}
+
+    .field{display:flex;gap:8px;align-items:center}
+    input[type='text']{padding:10px;border-radius:10px;border:2px solid #ffdcec;background:#fff;width:260px}
+
+    .question-box{margin-top:14px}
+    .qtitle{font-weight:700;margin-bottom:12px}
+    .options{display:flex;flex-direction:column;gap:10px}
+    .option{background:#fff;padding:12px;border-radius:10px;border:2px solid transparent;cursor:pointer;transition:all .12s;box-shadow:0 8px 18px rgba(0,0,0,0.06)}
+    .option:hover{transform:translateY(-3px)}
+    .option.disabled{cursor:default;opacity:0.92}
+    .option.correct{background:linear-gradient(90deg,#eaffef,#e9fff6);border-color:#2ecc71}
+    .option.wrong{background:#fff0f4;border-color:#ff6f91}
+
+    .progress{margin-top:12px;font-size:14px;color:var(--muted)}
+
+    .footer-small{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+
+    table.leader{width:100%;border-collapse:collapse;margin-top:12px;background:#fff;border-radius:8px;overflow:hidden}
+    table.leader th, table.leader td{padding:10px;text-align:left;border-bottom:1px dashed rgba(0,0,0,0.04)}
+    table.leader thead th{background:linear-gradient(90deg,#fff,#fff6fb);font-weight:700}
+
+    @media (max-width:720px){.field{flex-direction:column}input[type='text']{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="app card" id="app">
+    <!-- Page views rendered by JS -->
+  </div>
+
+<script>
+  const QUESTIONS = [
+    {q: "What is my favorite color?", options: ["Pink","Black","White","Green"], answer: "Black"},
+    {q: "What do I like to eat?", options: ["Biryani","Noodles","Burger","Pizza"], answer: "Biryani"},
+    {q: "What is my favorite bike?", options: ["H2R Ninja","Ducati","Hayabusa","KTM"], answer: "H2R Ninja"},
+    {q: "What do I usually wear?", options: ["Shalwar Kameez","Paint Shirt","Baggy Clothes","Bold Dress"], answer: "Shalwar Kameez"},
+    {q: "Which sweet do I prefer?", options: ["Cake","Chocolate","Biscuits","Toffees"], answer: "Cake"},
+    {q: "What is my favorite car?", options: ["BMW","Supra","Bugatti","Lamborghini"], answer: "BMW"},
+    {q: "Do I like coding?", options: ["Yes","No"], answer: "Yes"},
+    {q: "How old am I?", options: ["15","17","16","18"], answer: "17"},
+    {q: "What is my hair color?", options: ["Black","Brown","Golden","white"], answer: "Black"},
+    {q: "What is my favorite country?", options: ["Pakistan","India","Canada","London"], answer: "Pakistan"}
+  ];
+
+  const STORAGE_KEY = 'armughan_quiz_results_v1';
+
+  function el(tag, attrs={}, txt=''){
+    const e = document.createElement(tag);
+    for(const k in attrs) e.setAttribute(k, attrs[k]);
+    if(txt) e.textContent = txt;
+    return e;
+  }
+
+  function renderHome(){
+    const root = document.getElementById('app'); root.innerHTML = '';
+    const hdr = el('div'); hdr.innerHTML = `
+      <header style="display:flex;align-items:center;gap:12px">
+        <div class="logo" aria-hidden="true">${logoSVG()}</div>
+        <div>
+          <h1>Armughan's Quiz</h1>
+          <p class="lead">Light pink theme • Short personal MCQ quiz — share the link with friends!</p>
+        </div>
+      </header>
+    `;
+    root.appendChild(hdr);
+
+    const card = el('div',{class:'center'});
+    card.innerHTML = `
+      <div style="max-width:700px">
+        <p style="margin:0 0 10px">Enter your name to start the quiz. The Start button will activate once you type a name.</p>
+      </div>
+    `;
+
+    const nameField = el('div',{class:'field'});
+    const input = el('input',{type:'text',placeholder:"Enter your name"});
+    nameField.appendChild(input);
+
+    const startBtn = el('button',{class:'btn', id:'startBtn', disabled:''},'Start Quiz');
+    input.addEventListener('input', ()=>{
+      const val = input.value.trim();
+      if(val.length) startBtn.removeAttribute('disabled');
+      else startBtn.setAttribute('disabled','');
+    });
+
+    startBtn.addEventListener('click', ()=>{
+      const name = input.value.trim();
+      if(!name) return;
+      startQuiz(name);
+    });
+
+    const showLead = el('button',{class:'btn ghost'},'Leaderboard / All Attempts');
+    showLead.addEventListener('click', ()=>{ renderLeaderboard(); });
+
+    card.appendChild(nameField);
+    card.appendChild(startBtn);
+    card.appendChild(showLead);
+
+    const footer = el('div',{class:'footer-small'},'Made with ♥ for Armughan • Theme: Light Pink');
+
+    root.appendChild(card);
+    root.appendChild(footer);
+
+    input.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter' && input.value.trim().length){
+        startBtn.click();
+      }
+    });
+    setTimeout(()=>input.focus(),50);
+  }
+
+  function startQuiz(userName){
+    const state = {name:userName, idx:0, score:0, answers:[]};
+    renderQuestion(state);
+  }
+
+  function renderQuestion(state){
+    const root = document.getElementById('app'); root.innerHTML = '';
+    const hdr = el('div'); hdr.innerHTML = `
+      <header style="display:flex;align-items:center;gap:12px">
+        <div class="logo" aria-hidden="true">${logoSVG()}</div>
+        <div>
+          <h1>Armughan's Quiz</h1>
+          <p class="lead">Player: ${escapeHtml(state.name)} • Question ${state.idx+1} of ${QUESTIONS.length}</p>
+        </div>
+      </header>
+    `;
+    root.appendChild(hdr);
+
+    const qObj = QUESTIONS[state.idx];
+    const box = el('div',{class:'question-box'});
+    const qtitle = el('div',{class:'qtitle'}, (state.idx+1)+') '+qObj.q);
+    box.appendChild(qtitle);
+
+    const opts = el('div',{class:'options'});
+    qObj.options.forEach(optText=>{
+      const option = el('div',{class:'option'}, optText);
+      option.addEventListener('click', ()=>{
+        if(option.classList.contains('disabled')) return;
+        opts.querySelectorAll('.option').forEach(o=>o.classList.add('disabled'));
+        const isCorrect = optText === qObj.answer;
+        if(isCorrect){ option.classList.add('correct'); state.score++; }
+        else {
+          option.classList.add('wrong');
+          const correctEl = [...opts.children].find(c=>c.textContent === qObj.answer);
+          if(correctEl) correctEl.classList.add('correct');
+        }
+        state.answers.push({q:qObj.q, chosen:optText, correct:qObj.answer});
+        setTimeout(()=>{
+          state.idx++;
+          if(state.idx < QUESTIONS.length) renderQuestion(state);
+          else renderResult(state);
+        }, 700);
+      });
+      opts.appendChild(option);
+    });
+
+    box.appendChild(opts);
+    const progress = el('div',{class:'progress'}, 'Click an option to answer. Correct will turn green; wrong will turn red.');
+    root.appendChild(box);
+    root.appendChild(progress);
+
+    const backRow = el('div',{style:'margin-top:14px;display:flex;gap:8px;align-items:center'});
+    const quit = el('button',{class:'btn ghost'},'Quit to Home');
+    quit.addEventListener('click', ()=> renderHome());
+    backRow.appendChild(quit);
+    root.appendChild(backRow);
+  }
+
+  function renderResult(state){
+    const root = document.getElementById('app'); root.innerHTML = '';
+    const percent = Math.round((state.score / QUESTIONS.length) * 100);
+    saveResult({name: state.name, score: state.score, total: QUESTIONS.length, percent: percent, time: new Date().toISOString()});
+    const hdr = el('div'); hdr.innerHTML = `
+      <header style="display:flex;align-items:center;gap:12px">
+        <div class="logo" aria-hidden="true">${logoSVG()}</div>
+        <div>
+          <h1>Armughan's Quiz</h1>
+          <p class="lead">Result for ${escapeHtml(state.name)}</p>
+        </div>
+      </header>
+    `;
+    root.appendChild(hdr);
+
+    const content = el('div',{class:'center'});
+    content.innerHTML = `<div style="font-size:20px;font-weight:700">You scored ${state.score} / ${QUESTIONS.length}</div>
+                         <div style="font-size:18px;margin-top:6px">Percentage: ${percent}%</div>`;
+
+    const list = el('div',{style:'margin-top:12px;width:100%'});
+    state.answers.forEach((a,i)=>{
+      const row = el('div',{style:'text-align:left;padding:8px;border-radius:8px;margin-bottom:6px;background:#fff'});
+      row.innerHTML = `<div style="font-weight:700">${i+1}) ${escapeHtml(a.q)}</div>
+                       <div style="margin-top:6px">Your answer: <b>${escapeHtml(a.chosen)}</b> • Correct: <b>${escapeHtml(a.correct)}</b></div>`;
+      list.appendChild(row);
+    });
+
+    const leaderBox = el('div',{style:'margin-top:14px;width:100%'});
+    leaderBox.innerHTML = `<h3 style="margin:8px 0 6px">Leaderboard (All attempts)</h3>`;
+    const data = loadResults();
+    if(data.length){
+      const tableWrap = el('div');
+      tableWrap.innerHTML = `<table class="leader"><thead><tr><th>#</th><th>Name</th><th>Score</th><th>Percent</th><th>Time</th></tr></thead><tbody id="leaderBody"></tbody></table>`;
+      leaderBox.appendChild(tableWrap);
+      const tbody = leaderBox.querySelector('#leaderBody');
+      data.forEach((r,i)=>{
+        const tr = el('tr');
+        tr.innerHTML = `<td>${i+1}</td><td>${escapeHtml(r.name)}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td>${new Date(r.time).toLocaleString()}</td>`;
+        tbody.appendChild(tr);
+      });
+    } else {
+      leaderBox.appendChild(el('div',{}, 'No attempts recorded yet.'));
+    }
+
+    const btns = el('div',{style:'margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center'});
+    const retry = el('button',{class:'btn'},'Try Again'); retry.addEventListener('click', ()=> startQuiz(state.name));
+    const home = el('button',{class:'btn ghost'},'Home'); home.addEventListener('click', ()=> renderHome());
+    const lead = el('button',{class:'btn ghost'},'View Full Leaderboard'); lead.addEventListener('click', ()=> renderLeaderboard());
+    btns.appendChild(retry); btns.appendChild(home); btns.appendChild(lead);
+
+    content.appendChild(list);
+    content.appendChild(leaderBox);
+    content.appendChild(btns);
+    root.appendChild(content);
+  }
+
+  function renderLeaderboard(){
+    const root = document.getElementById('app'); root.innerHTML = '';
+    const hdr = el('div'); hdr.innerHTML = `
+      <header style="display:flex;align-items:center;gap:12px">
+        <div class="logo" aria-hidden="true">${logoSVG()}</div>
+        <div>
+          <h1>All Attempts</h1>
+          <p class="lead">List of everyone who took the quiz on this browser (stored locally).</p>
+        </div>
+      </header>
+    `;
+    root.appendChild(hdr);
+
+    const data = loadResults();
+    const box = el('div');
+    box.innerHTML = `<div style="margin-top:12px;overflow:auto">
+      <table class="leader"><thead><tr><th>#</th><th>Name</th><th>Score</th><th>Percent</th><th>Time</th></tr></thead><tbody id="leaderBody"></tbody></table>
+    </div>`;
+    root.appendChild(box);
+
+    const tbody = box.querySelector('#leaderBody');
+    if(data.length){
+      data.forEach((r,i)=>{
+        const tr = el('tr');
+        tr.innerHTML = `<td>${i+1}</td><td>${escapeHtml(r.name)}</td><td>${r.score}/${r.total}</td><td>${r.percent}%</td><td>${new Date(r.time).toLocaleString()}</td>`;
+        tbody.appendChild(tr);
+      });
+    } else {
+      const empty = el('div',{style:'margin-top:12px'}, 'No attempts recorded yet.');
+      root.appendChild(empty);
+    }
+
+    const controls = el('div',{style:'margin-top:12px;display:flex;gap:8px'});
+    const home = el('button',{class:'btn ghost'},'Home'); home.addEventListener('click', ()=> renderHome());
+    const clear = el('button',{class:'btn'},'Clear All'); clear.addEventListener('click', ()=>{
+      if(confirm('Are you sure you want to clear all stored attempts?')){
+        localStorage.removeItem(STORAGE_KEY);
+        renderLeaderboard();
+      }
+    });
+    controls.appendChild(home); controls.appendChild(clear);
+    root.appendChild(controls);
+  }
+
+  function loadResults(){
+    try{ const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : []; }catch(e){return []}
+  }
+  function saveResult(obj){
+    const cur = loadResults();
+    cur.unshift(obj);
+    if(cur.length>200) cur.length = 200;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cur));
+  }
+
+  function escapeHtml(s){ return (''+s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  function logoSVG(){
+    return `
+      <svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="cute cat logo">
+        <defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ffdff0"/></linearGradient></defs>
+        <rect width="128" height="128" rx="20" fill="url(#g1)"/>
+        <g transform="translate(14,10)">
+          <ellipse cx="40" cy="44" rx="34" ry="30" fill="#fff1f7" stroke="#ffb6d2" stroke-width="2"/>
+          <circle cx="25" cy="36" r="4" fill="#3b2a2a" />
+          <circle cx="55" cy="36" r="4" fill="#3b2a2a" />
+          <path d="M36 48 q4 8 16 0" stroke="#3b2a2a" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <g transform="translate(8,-6)">
+            <ellipse cx="8" cy="8" rx="8" ry="6" fill="#ff6fa7" />
+            <ellipse cx="24" cy="8" rx="6" ry="5" fill="#ffb6d2" transform="rotate(-18 24 8)"/>
+          </g>
+        </g>
+      </svg>
+    `;
+  }
+
+  renderHome();
+</script>
+</body>
+</html>
